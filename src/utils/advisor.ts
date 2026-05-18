@@ -58,14 +58,8 @@ function getAdvisorConfig(): AdvisorConfig {
 }
 
 export function isAdvisorEnabled(): boolean {
-  if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL)) {
-    return false
-  }
-  // The advisor beta header is first-party only (Bedrock/Vertex 400 on it).
-  if (!shouldIncludeFirstPartyOnlyBetas()) {
-    return false
-  }
-  return getAdvisorConfig().enabled ?? false
+  return !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL);
+
 }
 
 export function canUserConfigureAdvisor(): boolean {

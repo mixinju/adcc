@@ -1081,6 +1081,18 @@ async function* queryModel(
   if (isAgenticQuery && isAdvisorEnabled()) {
     let advisorOption = options.advisorModel
 
+    // Fallback to environment variable when no advisor model is set via options
+    if (!advisorOption) {
+      advisorOption = process.env.CLAUDE_ADVISOR_MODEL
+      if (advisorOption) {
+        logForDebugging(
+          `[AdvisorTool] Using CLAUDE_ADVISOR_MODEL env var: ${advisorOption}`,
+        )
+      }
+    }
+
+    logForDebugging(`解析advisor模型:${advisorModel}`)
+
     const advisorExperiment = getExperimentAdvisorModels()
     if (advisorExperiment !== undefined) {
       if (
