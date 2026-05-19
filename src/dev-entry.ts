@@ -1,6 +1,7 @@
+#!/usr/bin/env bun
 import pkg from '../package.json'
-import { existsSync, readdirSync, readFileSync } from 'fs'
-import { dirname, extname, join, resolve } from 'path'
+import {existsSync, readdirSync, readFileSync} from 'fs'
+import {dirname, extname, join, resolve} from 'path'
 
 type MacroConfig = {
   VERSION: string
