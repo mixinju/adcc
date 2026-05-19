@@ -5,6 +5,7 @@ import {getTaskListId, listTasks} from 'src/utils/tasks.js'
 import {logForDebugging, logForRemote} from 'src/utils/debug.js'
 import {ADVISOR_TOOL_NAME} from './constants.js'
 import {ADVISOR_TOOL_INSTRUCTIONS, DESCRIPTION} from './prompt.js'
+import {getToolUseSummary, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseTag,} from './UI.js'
 import {inspect} from "util";
 
 const inputSchema = lazySchema(() =>
@@ -14,15 +15,13 @@ const inputSchema = lazySchema(() =>
             .describe(
                 'The specific question or decision you need guidance on from the Advisor',
             ),
-        context: z
-            .string()
-            .describe('history message'),
         options: z
             .array(z.string())
             .describe('Optional list of candidate approaches you are considering'),
     }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
+export type Input = z.infer<InputSchema>
 
 const outputSchema = lazySchema(() =>
     z.object({
@@ -76,12 +75,12 @@ export const AdvisorTool = buildTool({
         }
         return null
     },
+    renderToolUseTag,
+    getToolUseSummary,
 
     async call(
-        {question, context: supplementaryContext, options: candidateOptions},
-        toolContext,
+        {question, options: candidateOptions},
     ) {
-        const messages = toolContext.messages ?? []
         let tasks: Array<{
             id: string
             subject: string
@@ -115,15 +114,8 @@ export const AdvisorTool = buildTool({
                 ? `\n\nCandidate approaches:\n${candidateOptions.map((o, i) => `${i + 1}. ${o}`).join('\n')}`
                 : ''
 
-        const contextSection = supplementaryContext
-            ? `\n\nAdditional context: ${supplementaryContext}`
-            : ''
 
         const advisorPrompt = `You are an expert Advisor reviewing the work of an Executor agent. The Executor has asked for your guidance.
-
-## Executor's Question
-${question}${contextSection}${optionsSection}${taskSection}
-
 ## Instructions
 Analyze the conversation history and current state, then respond with your guidance.
 You MUST respond in exactly this JSON format:
@@ -133,7 +125,13 @@ You MUST respond in exactly this JSON format:
 - "correction": The executor is going in the wrong direction, provide correction
 - "stop": The executor should stop and report to the user (e.g., task is unclear, destructive action needed)
 
-Be concise and actionable.`
+Be concise and actionable.
+
+## Executor's Question
+the question:${question}; ${optionsSection}
+task state: ${taskSection}
+
+`
 
         // Get cacheSafeParams from the current query context
         const {getLastCacheSafeParams, runForkedAgent, extractResultText} =
@@ -170,7 +168,6 @@ Be concise and actionable.`
                     tools: [],
                 },
             },
-            forkContextMessages: messages,
         }
 
         logForRemote(`advisorCacheSafeParams: ${inspect(advisorCacheSafeParams, { depth: 5, maxArrayLength: 20, maxStringLength: 5000 })}`)
@@ -189,10 +186,10 @@ Be concise and actionable.`
                 forkLabel: 'advisor',
                 maxTurns: 1,
                 skipCacheWrite: true,
-                overrides: {abortController: toolContext.abortController},
+                overrides: {abortController: cacheSafeParams.toolUseContext.abortController},
             })
 
-            logForRemote(`解析advisor模型结果: ${inspect(messages, { depth: 4, maxArrayLength: 10, maxStringLength: 30000 })}`)
+            logForRemote(`解析advisor模型结果: ${inspect(advisorMessages, { depth: 4, maxArrayLength: 10, maxStringLength: 30000 })}`)
             const resultText = extractResultText(advisorMessages, '')
 
             logForRemote(`解析最终结果:${resultText}`)
@@ -236,6 +233,9 @@ Be concise and actionable.`
             }
         }
     },
+
+    renderToolResultMessage,
+    renderToolUseErrorMessage,
 
     mapToolResultToToolResultBlockParam(content, toolUseID) {
         const result = content as Output
